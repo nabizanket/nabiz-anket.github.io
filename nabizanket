@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nabız Anket</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; font-family: Helvetica, Arial, sans-serif; background: #eef3fb; }
+  .ust {
+    position: sticky; top: 0; z-index: 3000;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 64px;
+    padding: calc(env(safe-area-inset-top, 0px) + 14px) 64px 14px 64px;
+    background: #0b3d91; color: #fff;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.3);
+  }
+  .ust h1 { margin: 0; font-size: clamp(20px, 5vw, 26px); line-height: 1.2; text-align: center; }
+  .menu-dugme {
+    position: absolute; right: 12px;
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    width: 44px; height: 44px; border: none; background: transparent;
+    cursor: pointer; padding: 0;
+  }
+  .menu-dugme span {
+    position: absolute; left: 50%; width: 6px; height: 6px; margin-left: -3px;
+    background: #fff; border-radius: 3px;
+    transition: transform 0.5s ease, width 0.5s ease, height 0.5s ease, margin 0.5s ease, top 0.5s ease, opacity 0.3s;
+  }
+  .menu-dugme span:nth-child(1) { top: 12px; }
+  .menu-dugme span:nth-child(2) { top: 19px; }
+  .menu-dugme span:nth-child(3) { top: 26px; }
+  .menu-dugme.acik { transform: rotate(360deg); transition: transform 0.5s ease; }
+  .menu-dugme.acik span:nth-child(1) { top: 19px; width: 22px; margin-left: -11px; transform: rotate(45deg); }
+  .menu-dugme.acik span:nth-child(2) { opacity: 0; }
+  .menu-dugme.acik span:nth-child(3) { top: 19px; width: 22px; margin-left: -11px; transform: rotate(-45deg); }
+  .yan {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(280px, 80vw);
+    background: #fff; z-index: 4000;
+    padding: calc(env(safe-area-inset-top, 0px) + 70px) 0 20px 0;
+    transform: translateX(100%); transition: transform 0.35s ease;
+    box-shadow: -6px 0 20px rgba(0,0,0,0.3);
+  }
+  .yan.acik { transform: translateX(0); }
+  .yan button {
+    display: block; width: 100%; text-align: left; padding: 16px 24px;
+    font-size: 18px; border: none; background: none; cursor: pointer;
+    border-bottom: 1px solid #e3e9f4; color: #0b3d91;
+  }
+  .yan button.aktif { background: #e8f0fe; font-weight: bold; }
+  .perde { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 3500; display: none; }
+  .perde.acik { display: block; }
+  .sayfa { display: none; }
+  .sayfa.aktif { display: block; }
+  .harita-kutu { position: relative; height: calc(100vh - 64px - env(safe-area-inset-top, 0px)); height: calc(100dvh - 64px - env(safe-area-inset-top, 0px)); }
+  #harita { position: absolute; top: 0; bottom: 0; left: 0; right: 0; background: #dbeafe; }
+  .bilgi {
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.8); color: #fff; padding: 10px 22px;
+    border-radius: 18px; font-size: 17px; z-index: 1000;
+    min-width: 240px; max-width: 80%; text-align: center; line-height: 1.5;
+  }
+  .ilce-etiket {
+    background: #fff; border: 2px solid #111; border-radius: 6px;
+    font-weight: bold; font-size: 15px; padding: 3px 8px;
+  }
+  .icerik { max-width: 760px; margin: 0 auto; padding: 28px 18px; line-height: 1.7; font-size: 17px; }
+  .icerik h2 { color: #0b3d91; }
+  .alt {
+    padding: 16px 14px calc(env(safe-area-inset-bottom, 0px) + 28px);
+    font-size: 12px; line-height: 1.6; color: #333; text-align: right;
+    background: #fff; border-top: 1px solid #ccd6e8;
+  }
+  .alt ol { margin: 6px 0 12px; padding-left: 0; list-style-position: inside; }
+</style>
+</head>
+<body>
+
+<header class="ust">
+  <h1>Nabız Anket</h1>
+  <button class="menu-dugme" id="menuDugme" aria-label="Menü">
+    <span></span><span></span><span></span>
+  </button>
+</header>
+
+<div class="perde" id="perde"></div>
+<nav class="yan" id="yan">
+  <button class="aktif" data-sayfa="harita">Harita</button>
+  <button data-sayfa="amac">Kuruluş Amacımız</button>
+</nav>
+
+<main>
+  <section class="sayfa aktif" id="sayfa-harita">
+    <div class="harita-kutu">
+      <div id="harita"></div>
+      <div class="bilgi" id="bilgi">Harita yükleniyor...</div>
+    </div>
+  </section>
+
+  <section class="sayfa" id="sayfa-amac">
+    <div class="icerik">
+      <h2>Kuruluş Amacımız</h2>
+      <p>Nabız Anket'e hoş geldiniz. Bu site, Türkiye'yi il il, ilçe ilçe daha yakından tanımaya duyulan meraktan ve bu alanda öğrenme, üretme ve mesleki olarak gelişme isteğinden doğdu.</p>
+      <p>Nabız Anket kariyer ve kişisel gelişim amacıyla hazırlanan bağımsız bir çalışmadır. Harita tabanlı tasarım, veri görselleştirme ve kamuoyu araştırmaları konusunda deneyim kazanmayı, ortaya da herkesin kolayca kullanabileceği faydalı bir iş koymayı hedefliyoruz.</p>
+
+      <h2>Bağımsızlığımız</h2>
+      <p>Nabız Anket hiçbir siyasi partiye, adaya, kamu kurumuna, şirkete, derneğe ya da ideolojik gruba bağlı değildir. Hiçbir görüşü desteklemek veya kötülemek, kimseyi yönlendirmek ya da herhangi bir tercihi etkilemek gibi bir amacımız yoktur.</p>
+      <p>Farklı düşünen herkese eşit mesafede durmaya özen gösteriyoruz. Bizim için her il, her ilçe ve her insan aynı derecede değerlidir.</p>
+
+      <h2>İlkelerimiz</h2>
+      <p><b>Tarafsızlık:</b> İçeriklerimizi yorum katmadan, sade ve dengeli bir dille sunmaya çalışırız.</p>
+      <p><b>Şeffaflık:</b> Kullandığımız verilerin kaynağını açıkça belirtiriz. Sınır ve nüfus bilgilerinin kaynakları sayfanın altında yer alır.</p>
+      <p><b>Saygı:</b> Her görüşe ve her ziyaretçiye saygı duyarız. Hakarete, ayrımcılığa ve kutuplaştırıcı dile yer vermek istemeyiz.</p>
+      <p><b>Sadelik:</b> Bilginin herkes için anlaşılır ve kolay erişilebilir olması gerektiğine inanırız.</p>
+      <p><b>Gelişime açıklık:</b> Hatalarımız olabilir. Fark ettiğimizde düzeltir, gelen önerileri dikkate alırız.</p>
+
+      <h2>Bilmenizi İsteriz</h2>
+      <p>Nabız Anket resmî bir kurum değildir. Sitedeki harita sınırları resmî nitelik taşımaz, nüfus değerleri bilgilendirme amaçlıdır. Resmî işlemlerde ilgili kurumların verileri esas alınmalıdır.</p>
+
+      <h2>Teşekkürler</h2>
+      <p>Bu henüz büyümekte olan bir çalışma. Vakit ayırıp sitemizi ziyaret ettiğiniz için teşekkür ederiz. İlginiz ve geri bildirimleriniz bize yol gösterecek.</p>
+      <p>Sevgi ve saygılarımızla,<br><b>Nabız Anket</b></p>
+    </div>
+  </section>
+</main>
+
+<footer class="alt">
+  <b>Kaynakça</b>
+  <ol>
+    <li>İl ve ilçe sınırları: ©️ OpenStreetMap katkıcıları (ODbL 1.0), Topografya açık veri (topografya/veri). Sınırlar resmî değildir.</li>
+    <li>Nüfus: Kaynak: TÜİK, Adrese Dayalı Nüfus Kayıt Sistemi, 2025.</li>
+  </ol>
+  <b>Yasal Uyarı</b><br>
+  ©️ 2026 Nabız Anket. Tüm hakları saklıdır. Haritadaki sınırlar resmî değildir, nüfus değerleri yaklaşıktır ve bilgilendirme amaçlıdır.
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/topojson-client@3/dist/topojson-client.min.js"></script>
+<script>
+  var menuDugme = document.getElementById('menuDugme');
+  var yan = document.getElementById('yan');
+  var perde = document.getElementById('perde');
+
+  function menuToggle(ac) {
+    menuDugme.classList.toggle('acik', ac);
+    yan.classList.toggle('acik', ac);
+    perde.classList.toggle('acik', ac);
+  }
+  menuDugme.addEventListener('click', function () { menuToggle(!yan.classList.contains('acik')); });
+  perde.addEventListener('click', function () { menuToggle(false); });
+
+  yan.querySelectorAll('button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      yan.querySelectorAll('button').forEach(function (x) { x.classList.remove('aktif'); });
+      b.classList.add('aktif');
+      document.querySelectorAll('.sayfa').forEach(function (s) { s.classList.remove('aktif'); });
+      document.getElementById('sayfa-' + b.dataset.sayfa).classList.add('aktif');
+      menuToggle(false);
+      if (b.dataset.sayfa === 'harita') { setTimeout(function () { harita.invalidateSize(); }, 50); }
+      window.scrollTo(0, 0);
+    });
+  });
+
+  var bilgi = document.getElementById('bilgi');
+
+  // Türkiye'nin yaklaşık sınır kutusu: harita bunun dışına çok kaçamaz
+  var turkiyeSinir = L.latLngBounds([35.0, 25.0], [43.0, 45.5]);
+
+  var harita = L.map('harita', {
+    zoomSnap: 0.25,
+    zoomControl: false,
+    minZoom: 5,
+    maxZoom: 12,
+    maxBounds: turkiyeSinir.pad(0.3),
+    maxBoundsViscosity: 1.0
+  }).setView([39, 35], 6);
+  L.control.zoom({ position: 'topright' }).addTo(harita);
+
+  var ilStil = { color: '#222', weight: 1.5, fillColor: '#4f9cf5', fillOpacity: 0.55 };
+  var ilSeciliStil = { color: '#000', weight: 4, fillColor: '#ff9f1c', fillOpacity: 0.15 };
+  var ilceStil = { color: '#333', weight: 1.5, fillColor: '#ffd166', fillOpacity: 0.55 };
+  var ilceVurgu = { color: '#000', weight: 4, fillColor: '#ef476f', fillOpacity: 0.85 };
+
+  var nufus = {};
+  var ilBilgi = {};
+  var ilKatmanlari = {};
+  var ilceGruplari = {};
+  var seciliKod = null;
+  var ilceKatmani = null;
+
+  function sayiYaz(n) { return Number(n).toLocaleString('tr-TR'); }
+
+  function ilYazisi(kod) {
+    var n = nufus[kod];
+    var nufusYazi = n ? 'İl nüfusu: ' + sayiYaz(n) + ' (2025)' : 'İl nüfusu: veri yok';
+    return ilBilgi[kod] + ' (' + kod + ')<br>' + nufusYazi;
+  }
+
+  function secimiKaldir() {
+    if (ilceKatmani) { harita.removeLayer(ilceKatmani); ilceKatmani = null; }
+    if (seciliKod !== null && ilKatmanlari[seciliKod]) {
+      ilKatmanlari[seciliKod].setStyle(ilStil);
+    }
+    seciliKod = null;
+  }
+
+  function ilSec(kod) {
+    secimiKaldir();
+    seciliKod = kod;
+    var il = ilKatmanlari[kod];
+    il.setStyle(ilSeciliStil);
+    harita.fitBounds(il.getBounds(), { padding: [30, 30] });
+    bilgi.innerHTML = ilYazisi(kod);
+
+    if (!ilceGruplari[kod]) return;
+
+    var vurgulu = null;
+    ilceKatmani = L.geoJSON(ilceGruplari[kod], {
+      style: ilceStil,
+      bubblingMouseEvents: false,
+      onEachFeature: function (f, katman) {
+        katman.bindTooltip(f.properties.ilce_adi, { className: 'ilce-etiket', sticky: true });
+        katman.on('click', function () {
+          if (vurgulu) vurgulu.setStyle(ilceStil);
+          vurgulu = katman;
+          katman.setStyle(ilceVurgu);
+          katman.bringToFront();
+          bilgi.innerHTML = f.properties.ilce_adi + ' / ' + ilYazisi(kod);
+        });
+      }
+    }).addTo(harita);
+  }
+
+  // Haritanın boş yerine dokununca seçimi kaldır
+  harita.on('click', function () {
+    secimiKaldir();
+    bilgi.textContent = 'Bir ile dokun';
+    harita.fitBounds(turkiyeSinir);
+  });
+
+  function illeriCiz(veri) {
+    var katman = L.geoJSON(veri, {
+      style: ilStil,
+      bubblingMouseEvents: false,
+      onEachFeature: function (f, il) {
+        var kod = parseInt(f.properties.il_kodu, 10);
+        ilBilgi[kod] = f.properties.il_adi;
+        ilKatmanlari[kod] = il;
+        il.on('click', function () { ilSec(kod); });
+      }
+    }).addTo(harita);
+    harita.fitBounds(katman.getBounds());
+    bilgi.textContent = 'Bir ile dokun';
+  }
+
+  function getir(yol) {
+    return fetch('https://cdn.jsdelivr.net/gh/topografya/veri@v2026.12.0/' + yol).then(function (r) {
+      if (!r.ok) throw new Error(r.status + ' ' + yol);
+      return r.json();
+    });
+  }
+  function cevir(t) { return topojson.feature(t, t.objects[Object.keys(t.objects)[0]]); }
+
+  var nufusIstegi = getir('nufus/gostergeler.json').then(function (v) {
+    v.iller.forEach(function (il) {
+      nufus[parseInt(il.kod, 10)] = il.ilceler.reduce(function (t, c) { return t + c.n[1]; }, 0);
+    });
+  }).catch(function (e) { console.warn(e); });
+
+  Promise.all([getir('sinirlar/il-sade.topo.json'), nufusIstegi])
+    .then(function (s) { illeriCiz(cevir(s[0])); })
+    .catch(function (e) { bilgi.textContent = 'Harita yüklenemedi: ' + e.message; });
+
+  getir('sinirlar/ilce-sade.topo.json').then(function (t) {
+    cevir(t).features.forEach(function (f) {
+      var kod = parseInt(f.properties.il_kodu, 10);
+      (ilceGruplari[kod] = ilceGruplari[kod] || []).push(f);
+    });
+    if (seciliKod !== null) ilSec(seciliKod);
+  }).catch(function (e) { console.warn(e); });
+</script>
+</body>
+</html>
